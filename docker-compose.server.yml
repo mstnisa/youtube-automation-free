@@ -1,0 +1,26 @@
+# Run ONLY the media service on the server where n8n already runs.
+# It joins n8n's Docker network, so the workflow can call http://media:8000
+# and nothing is exposed to the internet.
+#
+#   1. Find n8n's network:   docker inspect <n8n-container> -f '{{json .NetworkSettings.Networks}}'
+#   2. Put that name in .env: N8N_NETWORK=<network-name>
+#   3. docker compose -f docker-compose.server.yml up -d --build
+
+services:
+  media:
+    build: ./media-service
+    restart: unless-stopped
+    environment:
+      - MEDIA_TOKEN=${MEDIA_TOKEN:-}
+      - POLLINATIONS_API_KEY=${POLLINATIONS_API_KEY:-}
+    volumes:
+      - ./output:/data
+    networks:
+      n8n_net:
+        aliases:
+          - media
+
+networks:
+  n8n_net:
+    external: true
+    name: ${N8N_NETWORK}

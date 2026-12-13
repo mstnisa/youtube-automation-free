@@ -1,0 +1,40 @@
+services:
+  # Local n8n (optional — you can use your own hosted n8n instead)
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Asia/Dhaka
+      - TZ=Asia/Dhaka
+      - N8N_SECURE_COOKIE=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      - media
+
+  # Free replacements for Kling / ElevenLabs / fal.ai / OpenAI
+  media:
+    build: ./media-service
+    restart: unless-stopped
+    environment:
+      - MEDIA_TOKEN=${MEDIA_TOKEN:-}
+      - POLLINATIONS_API_KEY=${POLLINATIONS_API_KEY:-}
+    ports:
+      - "127.0.0.1:8010:8000"
+    volumes:
+      - ./output:/data
+
+  # Free Cloudflare quick tunnel: gives the media service a public
+  # https://<random>.trycloudflare.com address so a hosted n8n can reach it.
+  # The address changes every time this container restarts.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://media:8000
+    depends_on:
+      - media
+
+volumes:
+  n8n_data:
