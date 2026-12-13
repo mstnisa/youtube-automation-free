@@ -1,6 +1,7 @@
-# YouTube Automation (Free)
+# YouTube Automation
 
-An n8n workflow that turns a single topic into a narrated short video and publishes it to YouTube, with no manual editing and no paid services.
+An automated video system that turns a single topic into a narrated, publish-ready YouTube video in about five minutes.
+No editing, no recording, and no monthly software bills.
 
 ![Demo](docs/screenshots/demo.gif)
 
@@ -8,113 +9,166 @@ An n8n workflow that turns a single topic into a narrated short video and publis
 |---|---|
 | **Type** | Workflow automation, content production |
 | **Stack** | n8n, Docker, Python (FastAPI), FFmpeg, edge-tts, Pollinations.ai, YouTube Data API |
-| **Input** | One topic, e.g. *"Cox's Bazar, the longest sea beach in the world"* |
-| **Output** | A 30-second 1280x720 video with voiceover, title and description, live on YouTube |
-| **Run time** | About 5 minutes per video |
-| **Cost** | $0 |
+| **Input** | One topic, typed into a single settings box |
+| **Output** | A finished 30-second HD video with voiceover, title and description, published on YouTube |
+| **Time per video** | About 5 minutes, with nobody watching it |
+| **Running cost** | $0 a month |
+| **Languages** | English, Bangla and many others |
 | **Live example** | https://youtu.be/nW_8_EnA4jo |
+| **Case study** | https://awalunnisa.com/projects/youtube-automation/ |
 
 ---
 
 ## Overview
 
-Publishing a short faceless video normally means doing the same chain of tasks by hand every time:
-coming up with an idea, writing a script, recording a voiceover, finding visuals for each part,
-editing everything together, then writing the title and description and uploading.
-For one person, that is a few hours per video, which makes posting regularly difficult.
+Short videos are one of the cheapest ways for a brand, a teacher, a travel page or a news channel to reach new people.
+The hard part is not the idea. It is the routine work behind every single video: writing a script, recording a voice,
+finding pictures, editing them together, writing the title and description, then uploading.
+Done by hand, that is two to three hours per video, every time.
 
-The tools that usually speed this up (OpenAI, ElevenLabs, Kling, fal.ai) each need a paid plan.
-For a new creator or a small team that only wants to test an idea, that cost adds up before anything is published.
+Most businesses either stop posting after a few weeks, or pay an editor and a stack of monthly AI subscriptions to keep up.
+I built this system to remove that routine work completely.
+The person running the channel only decides what the video is about. The system does everything else and publishes it.
 
-This project handles the whole chain in one n8n workflow.
-The only manual step is typing the topic. Everything after that, from the script to the upload, runs on its own,
-and every paid service is replaced with a free alternative.
+## What I built
+
+An automated video pipeline in **n8n**, backed by a small media service I wrote in **Python** and packaged with **Docker**.
+n8n controls the order of the steps and the hand-offs between them.
+The media service does the heavy lifting: generating the voice, creating the images, adding camera movement,
+and rendering the final video with **FFmpeg**.
 
 ## Tool choices
 
-| Task | Common paid option | Used here (free) |
+I chose free, reliable tools for every step on purpose, so the system costs nothing to run and is not tied to any paid plan.
+
+| Task | Used here (free) | Premium option it can be swapped for |
 |---|---|---|
-| Script, title, image prompts | OpenAI | Pollinations.ai text API |
-| Scene images | OpenAI image | Pollinations.ai image API |
-| Voiceover | ElevenLabs | edge-tts (Microsoft neural voices) |
-| Image to video clip | Kling | FFmpeg zoom/pan effect |
-| Merging clips and audio | fal.ai | FFmpeg |
-| Publishing | YouTube Data API | YouTube Data API (free Google account) |
+| Script, title, description | Pollinations.ai text model | OpenAI, Gemini |
+| Scene images | Pollinations.ai image model | OpenAI image, Midjourney |
+| Voiceover | edge-tts neural voices | ElevenLabs |
+| Camera movement | FFmpeg zoom and pan | Kling, Runway |
+| Final render | FFmpeg | fal.ai |
+| Publishing | YouTube Data API | (same) |
+
+Swapping one piece for a premium service leaves the rest of the workflow unchanged.
 
 ## Key results
 
-- One click takes a topic to a published YouTube video
-- About 5 minutes from start to upload, with no editing software
-- Zero running cost
-- Language, voice and number of scenes can be changed from a single settings node, including Bangla voices
+- **From hours to minutes:** a video that takes two to three hours by hand is ready and published in about five minutes.
+- **No editing skills needed:** the person running the channel only picks the topic.
+- **No monthly bills:** the whole pipeline runs on free tools.
+- **Consistent output:** every video follows the same length, format and quality.
+- **Easy to change:** language, voice and video length are settings, not code.
 
 ## Walkthrough
 
+Below is a real run of the system, from the topic to the published video. Every screenshot is from that same run.
+
+```
+Topic → Script → Voiceover → Scene images → Motion clips → Render → YouTube
+```
+
 ### 1. Workflow overview
 
-This is the full workflow in n8n. It runs from left to right.
+This is the whole system as it appears in n8n. Each box is one step, and the run moves from left to right.
+The loop at the bottom is a status check: rendering takes a few minutes, so the workflow starts the render in the background,
+waits one minute, checks whether the video is ready, and repeats until it is.
+This keeps the system stable even when a video takes longer than expected.
 
 ![Workflow](docs/screenshots/01-workflow.jpg)
 
 ### 2. Input
 
-All you change is the **Video Settings** node: the topic, the language, the voice, and how many scenes you want.
+Everything starts from one settings box. Here the topic is "Cox's Bazar, the longest sea beach in the world".
+The same box also sets the language, the voice and the number of scenes.
+Switching the language to Bangla and the voice to a Bangla voice produces a Bangla video with no other changes.
+For a client, this box can just as easily be filled from a Google Sheet, a form or a content calendar.
 
 ![Input](docs/screenshots/02-input-topic.png)
 
 ### 3. Script generation
 
-The **Ideator** step asks the AI for a title, a description, and 5 short scenes.
-Each scene has a line for the voiceover and a prompt for its picture.
+The topic goes to a language model with clear instructions.
+It returns a YouTube title, a description with hashtags, and five short scenes.
+Each scene has two parts: one sentence for the narrator to read, and a detailed picture description for that moment.
+Keeping each scene short makes the final video about 30 seconds, which suits YouTube Shorts and social media.
 
 ![Script output](docs/screenshots/03-script-output.png)
 
 ### 4. Voiceover
 
-The script is turned into speech with edge-tts. The length of the voice decides how long each scene stays on screen.
+The narration lines are joined into one script and turned into speech with a natural neural voice.
+The system then measures how long the voice actually takes and splits that time across the scenes,
+based on how many words each one has.
+That is why every picture stays on screen for exactly as long as the narrator is talking about it, with no manual timing.
 
 ![Voice](docs/screenshots/06-voice-wave.png)
 
 ### 5. Scene images
 
-The image prompts are sent to Pollinations.ai, which returns a 1280x720 picture for each scene.
+Each picture description from the script is sent to an image model, which returns a 1280x720 HD image.
+Because every description was written for its own line of narration, the pictures follow the story:
+the shoreline first, then the waves, the fishing boats, the people on the beach, and the sunset at the end.
 
 ![Scene images](docs/screenshots/04-scene-images.jpg)
 
 ### 6. Motion clips
 
-A still picture looks boring in a video. FFmpeg adds a slow zoom or pan to each one, so it feels like camera movement.
-Below are three frames from the same clip. The camera slowly moves in.
+A slideshow of still pictures looks cheap.
+So each image gets a slow camera movement, a zoom in, a zoom out or a pan, the same effect documentary editors use.
+The movement changes from scene to scene so the video doesn't feel repetitive.
+The three frames below are from one clip: the camera slowly moves in toward the shoreline.
 
 ![Zoom frames](docs/screenshots/05-zoom-frames.jpg)
 
 ### 7. Rendering
 
-The clips are put together in order and the voiceover is added on top. The result is one MP4 file.
+The clips are joined in order and the voiceover is laid on top, producing one MP4 file in HD.
+The screenshot shows the full run as finished in n8n: every step green, done in about five minutes.
 
-Making the video takes a few minutes, so n8n doesn't sit and wait on one long request.
-It starts the job, waits a minute, checks if the video is ready, and repeats until it is.
-
-![Run succeeded](docs/screenshots/07-run-succeeded.png)
+![Run completed](docs/screenshots/07-run-succeeded.png)
 
 ### 8. Publishing
 
-The last step downloads the final video and uploads it to YouTube with the title and description from step 3.
+The last step uploads the video to YouTube through the official API,
+using the title and description written in step 3, with the category and region already set.
+YouTube returns the new video's ID, which confirms the upload.
+The channel owner signs in with Google once, and no password is stored in the workflow.
 
 ![YouTube upload](docs/screenshots/08-youtube-upload-node.png)
 
 ### 9. Result
 
-The video is live on the channel.
+The video is live on the channel with its title and description, ready to be watched and shared.
+From typing the topic to this page took about five minutes, and no one touched it in between.
 
 ![Video on YouTube](docs/screenshots/09-video-on-youtube.png)
+
+## How this can work for your business
+
+The same pipeline can be shaped around different needs:
+
+- **Daily posting on autopilot:** a schedule picks the next topic from a Google Sheet and publishes every morning.
+- **Your brand:** your logo, colours, intro and background music on every video.
+- **More platforms:** vertical versions for YouTube Shorts, TikTok, Instagram Reels and Facebook.
+- **Subtitles:** captions burned into the video for people who watch without sound.
+- **Approval step:** a draft is sent to you on email or Telegram, and it goes live only when you approve it.
+- **Premium quality:** swap in premium voice or video models when the budget allows.
 
 ## Roadmap
 
 - Subtitles burned into the video
-- Background music
-- A schedule trigger so a new video goes out every day
-- A Google Sheet of topics, so it picks the next topic on its own
+- Background music and branding
+- A daily schedule trigger with a Google Sheet of topics
+- Vertical 9:16 output for Shorts and Reels
+
+## Work with me
+
+If you spend hours on repeat work, whether that's content, reports, lead follow-ups or data entry,
+there's a good chance it can be automated the same way.
+Tell me what you do every week by hand, and I'll show you what can run on its own.
+
+**Contact:** https://awalunnisa.com/contact/
 
 ---
 
