@@ -82,7 +82,7 @@ This keeps the system stable even when a video takes longer than expected.
 Everything starts from one settings box. Here the topic is "Cox's Bazar, the longest sea beach in the world".
 The same box also sets the language, the voice and the number of scenes.
 Switching the language to Bangla and the voice to a Bangla voice produces a Bangla video with no other changes.
-For a client, this box can just as easily be filled from a Google Sheet, a form or a content calendar.
+This box can just as easily be filled from a Google Sheet, a form or a content calendar.
 
 ![Input](docs/screenshots/02-input-topic.png)
 
@@ -144,15 +144,15 @@ From typing the topic to this page took about five minutes, and no one touched i
 
 ![Video on YouTube](docs/screenshots/09-video-on-youtube.png)
 
-## How this can work for your business
+## Where it can go next
 
-The same pipeline can be shaped around different needs:
+The same pipeline can be extended in a few directions:
 
 - **Daily posting on autopilot:** a schedule picks the next topic from a Google Sheet and publishes every morning.
-- **Your brand:** your logo, colours, intro and background music on every video.
+- **Branding:** a logo, colours, intro and background music on every video.
 - **More platforms:** vertical versions for YouTube Shorts, TikTok, Instagram Reels and Facebook.
 - **Subtitles:** captions burned into the video for people who watch without sound.
-- **Approval step:** a draft is sent to you on email or Telegram, and it goes live only when you approve it.
+- **Approval step:** a draft is sent on email or Telegram first, and it goes live only after approval.
 - **Premium quality:** swap in premium voice or video models when the budget allows.
 
 ## Roadmap
@@ -161,14 +161,6 @@ The same pipeline can be shaped around different needs:
 - Background music and branding
 - A daily schedule trigger with a Google Sheet of topics
 - Vertical 9:16 output for Shorts and Reels
-
-## Work with me
-
-If you spend hours on repeat work, whether that's content, reports, lead follow-ups or data entry,
-there's a good chance it can be automated the same way.
-Tell me what you do every week by hand, and I'll show you what can run on its own.
-
-**Contact:** https://awalunnisa.com/contact/
 
 ---
 
