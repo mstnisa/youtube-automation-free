@@ -48,6 +48,7 @@ I chose free, reliable tools for every step on purpose, so the system costs noth
 | Voiceover | edge-tts neural voices | ElevenLabs |
 | Camera movement | FFmpeg zoom and pan | Kling, Runway |
 | Final render | FFmpeg | fal.ai |
+| Final review | FFmpeg file checks + Pollinations.ai text model | A vision model that checks the real frames |
 | Publishing | YouTube Data API | (same) |
 
 Swapping one piece for a premium service leaves the rest of the workflow unchanged.
@@ -56,6 +57,7 @@ Swapping one piece for a premium service leaves the rest of the workflow unchang
 
 - **From hours to minutes:** a video that takes two to three hours by hand is ready and published in about five minutes.
 - **No editing skills needed:** the person running the channel only picks the topic.
+- **Nothing goes out unchecked:** the title, description, narration and finished video are reviewed together before every upload.
 - **No monthly bills:** the whole pipeline runs on free tools.
 - **Consistent output:** every video follows the same length, format and quality.
 - **Easy to change:** language, voice and video length are settings, not code.
@@ -65,7 +67,7 @@ Swapping one piece for a premium service leaves the rest of the workflow unchang
 Below is a real run of the system, from the topic to the published video. Every screenshot is from that same run.
 
 ```
-Topic → Script → Voiceover → Scene images → Motion clips → Render → YouTube
+Topic → Script → Voiceover → Scene images → Motion clips → Render → Final review → YouTube
 ```
 
 ### 1. Workflow overview
@@ -128,7 +130,25 @@ The screenshot shows the full run as finished in n8n: every step green, done in 
 
 ![Run completed](docs/screenshots/07-run-succeeded.png)
 
-### 8. Publishing
+### 8. Final review
+
+Each step can be right on its own and still not match the others.
+The title might promise five facts while the narration covers three,
+the description might drift to a different angle, or one picture might not fit the line spoken over it.
+So before anything is published, one checkpoint looks at everything together.
+
+First, the finished file itself is checked: it has sound, it is full HD,
+every scene's clip is in it, and the narration is not cut off at the end.
+Then a model reads the title, the description, every narration line and every picture brief side by side,
+and only flags real mismatches, not style preferences.
+One frame from the middle of each scene of the final video is also saved, so a person can see at a glance what was rendered.
+With a free Pollinations key and a vision model set in `REVIEW_VISION_MODEL`, the model checks those real frames instead of the picture briefs.
+
+If everything lines up, the video moves on to YouTube.
+If not, the run stops before uploading, lists exactly what doesn't match, and keeps the video on the server for a person to look at.
+The result is also saved as `review.json` next to the video.
+
+### 9. Publishing
 
 The last step uploads the video to YouTube through the official API,
 using the title and description written in step 3, with the category and region already set.
@@ -137,7 +157,7 @@ The channel owner signs in with Google once, and no password is stored in the wo
 
 ![YouTube upload](docs/screenshots/08-youtube-upload-node.png)
 
-### 9. Result
+### 10. Result
 
 The video is live on the channel with its title and description, ready to be watched and shared.
 From typing the topic to this page took about five minutes, and no one touched it in between.
@@ -152,7 +172,7 @@ The same pipeline can be extended in a few directions:
 - **Branding:** a logo, colours, intro and background music on every video.
 - **More platforms:** vertical versions for YouTube Shorts, TikTok, Instagram Reels and Facebook.
 - **Subtitles:** captions burned into the video for people who watch without sound.
-- **Approval step:** a draft is sent on email or Telegram first, and it goes live only after approval.
+- **Approval step:** when the final review flags something, the draft and the list of issues are sent on email or Telegram, and it goes live only after a person approves it.
 - **Premium quality:** swap in premium voice or video models when the budget allows.
 
 ## Roadmap
@@ -217,6 +237,7 @@ Put that link in `media_url` in the **Video Settings** node. Keep your computer 
 
 The free Pollinations tier makes one image at a time, so a run takes about 5 minutes.
 A free key from https://enter.pollinations.ai makes it faster. Put it in `.env` as `POLLINATIONS_API_KEY`.
+With a key you can also set `REVIEW_VISION_MODEL` so the final review looks at real frames from the video.
 
 ### Changing the video
 

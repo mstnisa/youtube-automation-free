@@ -6,8 +6,10 @@ Free stand-ins for paid AI media services:
   - ElevenLabs (voice)          -> /tts      (edge-tts, free neural voices)
   - fal.ai (video/audio merge)  -> /merge    (FFmpeg concat + audio mux)
   - OpenAI image                -> /image    (Pollinations.ai, free, no API key)
+  - Final review                -> /review   (title, captions and render checked together)
 """
 
+import base64
 import json
 import os
 import random
@@ -90,16 +92,9 @@ class LLMRequest(BaseModel):
     json_mode: bool = True
 
 
-@app.post("/llm")
-def llm(req: LLMRequest):
-    body = {
-        "model": "openai",
-        "messages": [
-            {"role": "system", "content": req.system},
-            {"role": "user", "content": req.user},
-        ],
-    }
-    if req.json_mode:
+def pollinations_chat(messages: list, json_mode: bool = True, model: str = "openai"):
+    body = {"model": model, "messages": messages}
+    if json_mode:
         body["response_format"] = {"type": "json_object"}
     # Stay under the tunnel's ~120 s request limit: at most one cooldown wait.
     last_error = ""
@@ -110,7 +105,7 @@ def llm(req: LLMRequest):
                                   headers=pollinations_headers(), timeout=60)
             if r.ok:
                 content = r.json()["choices"][0]["message"]["content"].strip()
-                if req.json_mode:
+                if json_mode:
                     content = content.removeprefix("```json").removeprefix("```")
                     content = content.removesuffix("```").strip()
                     return json.loads(content)
@@ -123,6 +118,15 @@ def llm(req: LLMRequest):
             last_error = str(e)
         time.sleep(5)
     raise HTTPException(502, f"text generation failed: {last_error}")
+
+
+@app.post("/llm")
+def llm(req: LLMRequest):
+    return pollinations_chat(
+        [{"role": "system", "content": req.system},
+         {"role": "user", "content": req.user}],
+        req.json_mode,
+    )
 
 
 # ---------- Voiceover (ElevenLabs replacement) ----------
@@ -298,6 +302,127 @@ def status(job: str):
     if not f.exists():
         raise HTTPException(404, "unknown job")
     return {"job": job, **json.loads(f.read_text())}
+
+
+# ---------- Final review (title + captions + render checked together) ----------
+# Each step can be correct on its own and still not match the others: a title
+# that promises something the narration never says, a description about a
+# different angle, or a picture that doesn't fit its line. This checkpoint looks
+# at all of them side by side before anything is published.
+
+class ReviewScene(BaseModel):
+    index: int
+    text: str
+    prompt: str
+    duration: float
+
+
+class ReviewRequest(BaseModel):
+    job: str
+    title: str
+    description: str
+    scenes: list[ReviewScene]
+
+
+def probe_streams(path: Path) -> dict:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries",
+         "stream=codec_type,width,height:format=duration", "-of", "json", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return json.loads(out)
+
+
+def render_checks(d: Path, scenes: list[ReviewScene]) -> list[str]:
+    """Hard checks on the rendered file. Any issue here blocks publishing."""
+    issues = []
+    final, voice = d / "final.mp4", d / "voice.mp3"
+    if not final.exists() or not voice.exists():
+        return ["final.mp4 or voice.mp3 is missing"]
+    info = probe_streams(final)
+    kinds = [s.get("codec_type") for s in info.get("streams", [])]
+    if "audio" not in kinds:
+        issues.append("the final video has no audio track")
+    video = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
+    if (video.get("width"), video.get("height")) != (WIDTH, HEIGHT):
+        issues.append(f"video size is {video.get('width')}x{video.get('height')}, expected {WIDTH}x{HEIGHT}")
+    final_len, voice_len = float(info["format"]["duration"]), media_duration(voice)
+    if final_len < voice_len - 0.5:
+        issues.append(f"narration is cut off: video {final_len:.1f}s, voice {voice_len:.1f}s")
+    missing = [sc.index for sc in scenes if not (d / f"clip_{sc.index}.mp4").exists()]
+    if missing:
+        issues.append(f"clips missing for scenes {missing}")
+    return issues
+
+
+def scene_frames(d: Path, scenes: list[ReviewScene]) -> list[Path]:
+    """Grab one small frame from the middle of each scene in the FINAL render."""
+    frames, start = [], 0.0
+    for sc in scenes:
+        out = d / f"review_{sc.index}.jpg"
+        run(["ffmpeg", "-y", "-ss", f"{start + sc.duration / 2:.2f}", "-i", str(d / "final.mp4"),
+             "-frames:v", "1", "-vf", "scale=384:-2", "-q:v", "5", str(out)])
+        frames.append(out)
+        start += sc.duration
+    return frames
+
+
+# The free text model can't see images, so by default the review reads the
+# picture briefs. Set REVIEW_VISION_MODEL (a Pollinations model with image
+# input, available with a free key) to review real frames from the render.
+REVIEW_VISION_MODEL = os.environ.get("REVIEW_VISION_MODEL", "").strip()
+
+REVIEW_PROMPT = (
+    "You are the last reviewer before a short video is published on YouTube. "
+    "Check that the title, the description, the narration and the pictures all tell the SAME story. "
+    "Flag only real mismatches, for example: the title promises something the narration never covers; "
+    "the description talks about a different subject or adds claims the video doesn't make; "
+    "hashtags unrelated to the topic; a picture that doesn't fit the line spoken over it; "
+    "a different language between title, description and narration. Ignore style preferences. "
+    'Return ONLY JSON: {"approved": boolean, "issues": [string]}'
+)
+
+
+@app.post("/review")
+def review(req: ReviewRequest):
+    d = job_dir(req.job)
+    scenes = sorted(req.scenes, key=lambda s: s.index)
+    issues = render_checks(d, scenes)
+
+    package = (
+        f"TITLE: {req.title}\nDESCRIPTION: {req.description}\n\n"
+        + "\n".join(f"SCENE {s.index + 1} narration: {s.text}\nSCENE {s.index + 1} picture brief: {s.prompt}"
+                    for s in scenes)
+    )
+
+    frames_checked, verdict = False, None
+    if not issues:
+        # One frame from the middle of each scene of the final video is always
+        # saved (review_N.jpg) so a person can glance at what was rendered.
+        frames = scene_frames(d, scenes)
+        if REVIEW_VISION_MODEL:
+            try:
+                content = [{"type": "text", "text": package + "\n\nThe images below are frames taken "
+                            "from the middle of each scene of the final video, in order."}]
+                for f in frames:
+                    b64 = base64.b64encode(f.read_bytes()).decode()
+                    content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+                verdict = pollinations_chat([{"role": "system", "content": REVIEW_PROMPT},
+                                             {"role": "user", "content": content}],
+                                            model=REVIEW_VISION_MODEL)
+                frames_checked = True
+            except HTTPException:
+                verdict = None
+        if verdict is None:
+            verdict = pollinations_chat([{"role": "system", "content": REVIEW_PROMPT},
+                                         {"role": "user", "content": package}])
+        issues += [str(i) for i in verdict.get("issues", []) if str(i).strip()]
+        if not verdict.get("approved", False) and not issues:
+            issues.append("reviewer did not approve but gave no reason")
+
+    result = {"job": d.name, "approved": not issues, "issues": issues, "frames_checked": frames_checked}
+    (d / "review.json").write_text(json.dumps(result, indent=2))
+    return result
 
 
 @app.get("/files/{job}/{name}")

@@ -21,6 +21,7 @@ services:
     environment:
       - MEDIA_TOKEN=${MEDIA_TOKEN:-}
       - POLLINATIONS_API_KEY=${POLLINATIONS_API_KEY:-}
+      - REVIEW_VISION_MODEL=${REVIEW_VISION_MODEL:-}
     ports:
       - "127.0.0.1:8010:8000"
     volumes:

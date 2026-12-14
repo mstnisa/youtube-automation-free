@@ -13,6 +13,7 @@ services:
     environment:
       - MEDIA_TOKEN=${MEDIA_TOKEN:-}
       - POLLINATIONS_API_KEY=${POLLINATIONS_API_KEY:-}
+      - REVIEW_VISION_MODEL=${REVIEW_VISION_MODEL:-}
     volumes:
       - ./output:/data
     networks:

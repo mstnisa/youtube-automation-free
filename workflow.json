@@ -317,7 +317,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2200,
+        2640,
         300
       ],
       "retryOnFail": true,
@@ -351,7 +351,7 @@
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
       "position": [
-        2420,
+        2860,
         300
       ],
       "notes": "Needs a free YouTube OAuth2 credential (see README).",
@@ -368,6 +368,81 @@
           "selfDeclaredMadeForKids": false
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Video Settings').first().json.media_url }}/review",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Media-Token",
+              "value": "={{ $('Video Settings').first().json.media_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job: $('Splitting into scenes').first().json.job, title: $('Splitting into scenes').first().json.title, description: $('Splitting into scenes').first().json.description, scenes: $('Splitting into scenes').first().json.scenes }) }}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "name": "Final Review (title + captions + render)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        300
+      ],
+      "id": "b7e1c0de-0000-4000-8000-000000000101"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c-approved",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Review Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ],
+      "id": "b7e1c0de-0000-4000-8000-000000000102"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Not published. Final review found: ' + $json.issues.join(' | ') + ' (video kept on the media server, job ' + $json.job + ')' }}"
+      },
+      "name": "Stop: Review Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        520
+      ],
+      "id": "b7e1c0de-0000-4000-8000-000000000103"
     }
   ],
   "connections": {
@@ -485,7 +560,7 @@
       "main": [
         [
           {
-            "node": "Download Final Video",
+            "node": "Final Review (title + captions + render)",
             "type": "main",
             "index": 0
           }
@@ -511,6 +586,35 @@
         [
           {
             "node": "Wait 1 minute",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Review (title + captions + render)": {
+      "main": [
+        [
+          {
+            "node": "Review Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Approved?": {
+      "main": [
+        [
+          {
+            "node": "Download Final Video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Review Failed",
             "type": "main",
             "index": 0
           }
